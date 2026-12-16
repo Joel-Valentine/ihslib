@@ -71,7 +71,7 @@ static void HandleDeviceDisconnect(IHS_SessionChannel *channel, IHS_HIDManager *
 
 static void InfoFromHID(CHIDDeviceInfo *info, const IHS_HIDDeviceInfo *hid);
 
-static void SendRequestResponse(IHS_SessionChannel *channel, CHIDMessageFromRemote__RequestResponse *response);
+static bool SendRequestResponse(IHS_SessionChannel *channel, CHIDMessageFromRemote__RequestResponse *response);
 
 static void SendRequestCodeResponse(IHS_SessionChannel *channel, uint32_t requestId, int result);
 
@@ -398,15 +398,22 @@ static void HandleDeviceGetFeatureReport(IHS_SessionChannel *channel, IHS_HIDMan
 
     CHIDMessageFromRemote__RequestResponse response = CHIDMESSAGE_FROM_REMOTE__REQUEST_RESPONSE__INIT;
     PROTOBUF_C_SET_VALUE(response, request_id, message->request_id);
-    PROTOBUF_C_SET_VALUE(response, result, result);
-    if (result == 0) {
+    // Providers return a status, but Steam expects hid_get_feature_report's
+    // byte count. Returning zero for a populated reply discards its caps.
+    PROTOBUF_C_SET_VALUE(response, result, result < 0 ? result : (int) str.size);
+    if (result >= 0) {
         response.has_data = true;
         response.data.data = IHS_BufferPointer(&str);
         response.data.len = str.size;
     }
-    SendRequestResponse(channel, &response);
+    bool sent = SendRequestResponse(channel, &response);
+    if (cmd->report_number.len > 0 && cmd->report_number.data[0] == 0x04) {
+        IHS_SessionLog(channel->session, IHS_LogLevelInfo, "HID",
+                       "Controller capabilities reply (id=%u): result=%d, %s",
+                       cmd->device, response.result, sent ? "submitted" : "not submitted");
+    }
     IHS_SessionLog(channel->session, IHS_LogLevelVerbose, "HID",
-                   "Message %u: GetFeatureReport(id=%u) => ret=%d, %u byte(s)",
+                   "Message %u: GetFeatureReport(id=%u) => ret=%d, %zu byte(s)",
                    message->request_id, cmd->device, response.result, response.data.len);
     IHS_BufferClear(&str, true);
 }
@@ -548,11 +555,11 @@ static void HandleDeviceDisconnect(IHS_SessionChannel *channel, IHS_HIDManager *
     IHS_HIDDeviceRequestDisconnect(managed->device, cmd->disconnectmethod, cmd->data.data, cmd->data.len);
 }
 
-static void SendRequestResponse(IHS_SessionChannel *channel, CHIDMessageFromRemote__RequestResponse *response) {
+static bool SendRequestResponse(IHS_SessionChannel *channel, CHIDMessageFromRemote__RequestResponse *response) {
     CHIDMessageFromRemote outMessage = CHIDMESSAGE_FROM_REMOTE__INIT;
     outMessage.command_case = CHIDMESSAGE_FROM_REMOTE__COMMAND_RESPONSE;
     outMessage.response = response;
-    IHS_SessionChannelControlSendHIDMsg(channel, &outMessage);
+    return IHS_SessionChannelControlSendHIDMsg(channel, &outMessage);
 }
 
 static void SendRequestCodeResponse(IHS_SessionChannel *channel, uint32_t requestId, int result) {
