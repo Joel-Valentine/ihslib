@@ -182,7 +182,9 @@ int IHS_HIDDeviceSDLGetFeatureReport(IHS_HIDDevice *device, const uint8_t *repor
                     .xinput = xinput,
                     .playerIndex = playerIndex,
                     .controllerType = controllerType,
-                    .hid = IsHIDAPIDevice(&guid),
+                    // DualSense input is encoded as Steam's canonical gamepad report,
+                    // not forwarded as raw Sony HID packets.
+                    .hid = controllerType != k_ControllerTypePS5Controller && IsHIDAPIDevice(&guid),
             };
             IHS_BufferWriteMem(dest, 0, reportNumber, 1);
             IHS_BufferWriteMem(dest, 1, (const unsigned char *) &report, 20);

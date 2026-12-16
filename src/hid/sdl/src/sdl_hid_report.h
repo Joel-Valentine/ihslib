@@ -33,13 +33,12 @@
 typedef struct __attribute__((__packed__)) IHS_HIDReportSDL {
     int16_t axes[6];
     uint32_t flags;
-    uint16_t buttons;
-    uint8_t padding1[9];
+    uint32_t buttons;
+    uint8_t padding1[7];
     uint8_t reportUnknown;
     int16_t gyro[3];
     int16_t accel[3];
-    int16_t touch[2];
-    uint8_t padding2[4];
+    int16_t touch[2][2];
 } IHS_HIDStateSDL;
 
 _Static_assert(sizeof(IHS_HIDStateSDL) == 48, "");
@@ -49,6 +48,8 @@ bool IHS_HIDReportSDLInit(IHS_HIDStateSDL *report);
 bool IHS_HIDReportSDLSetRequestedReportVersion(IHS_HIDStateSDL *report, uint8_t version);
 
 bool IHS_HIDReportSDLSetButton(IHS_HIDStateSDL *report, SDL_GameControllerButton button, bool pressed);
+
+bool IHS_HIDReportSDLSetTouch(IHS_HIDStateSDL *report, int finger, bool active, float x, float y);
 
 bool IHS_HIDReportSDLSetAxis(IHS_HIDStateSDL *report, SDL_GameControllerAxis axis, int16_t value);
 

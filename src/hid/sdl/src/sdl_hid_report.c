@@ -40,16 +40,42 @@ bool IHS_HIDReportSDLSetRequestedReportVersion(IHS_HIDStateSDL *report, uint8_t 
 }
 
 bool IHS_HIDReportSDLSetButton(IHS_HIDStateSDL *report, SDL_GameControllerButton button, bool pressed) {
-    if (button < 0 || button >= 16) {
+    if (button < 0 || button >= 26) {
         return false;
     }
-    uint16_t prev = report->buttons;
+    uint32_t prev = report->buttons;
+    uint32_t mask = UINT32_C(1) << button;
     if (pressed) {
-        report->buttons |= 1 << button;
+        report->buttons |= mask;
     } else {
-        report->buttons &= ~(1 << button);
+        report->buttons &= ~mask;
     }
     return prev != report->buttons;
+}
+
+bool IHS_HIDReportSDLSetTouch(IHS_HIDStateSDL *report, int finger, bool active, float x, float y) {
+    // Steam's canonical report uses signed coordinates (Y up) and a separate contact bit per finger.
+    // Layout reference: Steam-Link-PS5, src/hid_ps5.cpp, e6362e05f81538617ca2345292bda32f9859335e.
+    static const uint32_t contact_bits[] = {UINT32_C(0x10), UINT32_C(0x100)};
+    if (finger < 0 || finger >= 2) {
+        return false;
+    }
+    const uint32_t bit = contact_bits[finger];
+    if (!active) {
+        bool changed = (report->flags & bit) != 0;
+        report->flags &= ~bit;
+        return changed;
+    }
+    if (!(x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f)) {
+        return false;
+    }
+    int16_t px = (int16_t) (x * 65535.0f - 32768.0f);
+    int16_t py = (int16_t) ((1.0f - y) * 65535.0f - 32768.0f);
+    bool changed = !(report->flags & bit) || report->touch[finger][0] != px || report->touch[finger][1] != py;
+    report->flags |= bit;
+    report->touch[finger][0] = px;
+    report->touch[finger][1] = py;
+    return changed;
 }
 
 bool IHS_HIDReportSDLSetAxis(IHS_HIDStateSDL *report, SDL_GameControllerAxis axis, int16_t value) {

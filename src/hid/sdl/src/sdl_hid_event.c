@@ -38,6 +38,10 @@ static bool HandleCAxisEvent(IHS_HIDManager *manager, const SDL_ControllerAxisEv
 
 static bool HandleSensorEvent(IHS_HIDManager *manager, const SDL_ControllerSensorEvent *event);
 
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+static bool HandleTouchEvent(IHS_HIDManager *manager, const SDL_ControllerTouchpadEvent *event);
+#endif
+
 bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
     switch (event->type) {
         case SDL_CONTROLLERDEVICEADDED: {
@@ -64,6 +68,17 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
             }
             return changed;
         }
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        case SDL_CONTROLLERTOUCHPADDOWN:
+        case SDL_CONTROLLERTOUCHPADMOTION:
+        case SDL_CONTROLLERTOUCHPADUP: {
+            bool changed = HandleTouchEvent(session->hidManager, &event->ctouchpad);
+            if (changed) {
+                IHS_SessionHIDSendReport(session);
+            }
+            return changed;
+        }
+#endif
         case SDL_CONTROLLERSENSORUPDATE: {
             bool changed = HandleSensorEvent(session->hidManager, &event->csensor);
             if (changed) {
@@ -74,6 +89,29 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
     }
     return false;
 }
+
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+static bool HandleTouchEvent(IHS_HIDManager *manager, const SDL_ControllerTouchpadEvent *event) {
+    if (event->touchpad != 0) {
+        return false;
+    }
+    IHS_HIDManagedDevice *managed = IHS_HIDManagerDeviceByJoystickID(manager, event->which);
+    if (managed == NULL) {
+        return false;
+    }
+    IHS_HIDDeviceSDL *device = (IHS_HIDDeviceSDL *) managed->device;
+    IHS_HIDDeviceLock(managed->device);
+    bool changed = IHS_HIDReportSDLSetTouch(&device->states.current, event->finger,
+                                           event->type != SDL_CONTROLLERTOUCHPADUP, event->x, event->y);
+    if (changed) {
+        IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
+                                    (const uint8_t *) &device->states.current, sizeof(device->states.current));
+        device->states.previous = device->states.current;
+    }
+    IHS_HIDDeviceUnlock(managed->device);
+    return changed;
+}
+#endif
 
 bool IHS_HIDResetSDLGameControllers(IHS_Session *session) {
     IHS_HIDManager *manager = session->hidManager;
