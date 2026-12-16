@@ -117,6 +117,12 @@ int main(int argc, char *argv[]) {
     IHS_HIDDeviceSDL *sdlDevice = (IHS_HIDDeviceSDL *) device;
     assert(sdlDevice->playerIndex == 7);
 
+    const uint8_t setReportVersion[] = {0x09, 0x03};
+    assert(IHS_HIDDeviceWrite(device, setReportVersion, 1) == -1);
+    assert(sdlDevice->states.current.reportUnknown == 0);
+    assert(IHS_HIDDeviceWrite(device, setReportVersion, sizeof(setReportVersion)) == 0);
+    assert(sdlDevice->states.current.reportUnknown == 3);
+
     const static uint8_t setLedRed[21] = {0x5, 0xff, 0x0, 0x0,};
     IHS_HIDDeviceWrite(device, setLedRed, 21);
 

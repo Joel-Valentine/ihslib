@@ -82,10 +82,33 @@ static void HandleSetPlayerIndex(IHS_HIDDeviceSDL *sdl, const ByteCommand *byte)
 
 int IHS_HIDDeviceSDLWrite(IHS_HIDDevice *device, const uint8_t *data, size_t dataLen) {
     IHS_HIDDeviceSDL *sdl = (IHS_HIDDeviceSDL *) device;
-    if (dataLen < sizeof(WriteCommand)) {
+    if (dataLen == 0) {
         return -1;
     }
-    const WriteCommand *command = (const WriteCommand *) data;
+    size_t minimum;
+    switch (data[0]) {
+        case COMMAND_RUMBLE:
+        case COMMAND_RUMBLE_TRIGGERS:
+            minimum = sizeof(RumbleCommand);
+            break;
+        case COMMAND_SET_LED:
+            minimum = sizeof(LEDCommand);
+            break;
+        case COMMAND_SET_SENSOR_ENABLED:
+        case COMMAND_SET_REQUESTED_REPORT_VERSION:
+        case COMMAND_SET_PS5_RUMBLE:
+        case COMMAND_SET_PLAYER_INDEX:
+            minimum = sizeof(ByteCommand);
+            break;
+        default:
+            return -1;
+    }
+    if (dataLen < minimum) {
+        return -1;
+    }
+    WriteCommand payload = {0};
+    memcpy(&payload, data, minimum);
+    const WriteCommand *command = &payload;
     switch (command->type) {
         case COMMAND_RUMBLE: {
             HandleRumble(sdl, &command->rumble);
@@ -104,7 +127,11 @@ int IHS_HIDDeviceSDLWrite(IHS_HIDDevice *device, const uint8_t *data, size_t dat
             break;
         }
         case COMMAND_SET_REQUESTED_REPORT_VERSION: {
+            IHS_HIDDeviceLock(device);
             IHS_HIDReportSDLSetRequestedReportVersion(&sdl->states.current, command->byte.value);
+            IHS_HIDDeviceUnlock(device);
+            IHS_HIDDeviceLog(device, IHS_LogLevelInfo, "HID.SDL", "Steam selected controller report version %u",
+                             (unsigned) command->byte.value);
             break;
         }
         case COMMAND_SET_PS5_RUMBLE: {

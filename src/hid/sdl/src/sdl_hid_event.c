@@ -79,8 +79,10 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
         case SDL_CONTROLLERTOUCHPADMOTION:
         case SDL_CONTROLLERTOUCHPADUP: {
             bool changed = HandleTouchEvent(session->hidManager, &event->ctouchpad);
-            if (changed) {
-                IHS_SessionHIDSendReport(session);
+            bool submitted = changed && IHS_SessionHIDSendReport(session);
+            if (event->type == SDL_CONTROLLERTOUCHPADDOWN) {
+                IHS_SessionLog(session, IHS_LogLevelInfo, "HID", "Touchpad contact %u: %s",
+                               (unsigned) event->ctouchpad.finger, submitted ? "report submitted" : "not submitted");
             }
             return changed;
         }
