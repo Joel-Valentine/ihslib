@@ -70,7 +70,9 @@ typedef struct __attribute__((__packed__)) {
     EControllerType controllerType: 32;
     int32_t playerIndex: 32;
     bool hid;
-    uint8_t pad[9];
+    uint8_t reserved2[4];
+    uint32_t caps;
+    uint8_t reserved3;
 } DeviceFeatureReport;
 
 _Static_assert(sizeof(DeviceFeatureReport) == 20, "");
@@ -185,6 +187,9 @@ int IHS_HIDDeviceSDLGetFeatureReport(IHS_HIDDevice *device, const uint8_t *repor
                     // DualSense input is encoded as Steam's canonical gamepad report,
                     // not forwarded as raw Sony HID packets.
                     .hid = controllerType != k_ControllerTypePS5Controller && IsHIDAPIDevice(&guid),
+                    // This field replaces (rather than extends) the device-info capabilities.
+                    // Advertise the standard pad controls and native PlayStation touchpad.
+                    .caps = controllerType == k_ControllerTypePS5Controller ? 0x008343ffu | 0x02001000u : 0,
             };
             IHS_BufferWriteMem(dest, 0, reportNumber, 1);
             IHS_BufferWriteMem(dest, 1, (const unsigned char *) &report, 20);

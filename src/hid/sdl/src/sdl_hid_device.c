@@ -110,7 +110,7 @@ static IHS_HIDDevice *DeviceAlloc(const IHS_HIDDeviceClass *cls) {
 
 static void DeviceOpened(IHS_HIDDevice *device) {
     IHS_HIDDeviceSDL *deviceSdl = (IHS_HIDDeviceSDL *) device;
-    IHS_HIDReportSDLInit(&deviceSdl->states.previous);
+    memset(&deviceSdl->states, 0, sizeof(deviceSdl->states));
     IHS_HIDReportSDLInit(&deviceSdl->states.current);
 }
 
@@ -176,23 +176,51 @@ static int DeviceSerialNumber(IHS_HIDDevice *device, IHS_Buffer *dest) {
     return 0;
 }
 
+bool IHS_HIDDeviceSDLQueueReport(IHS_HIDDeviceSDL *device, bool full) {
+    size_t length = device->states.length;
+    if (length == 0) {
+        return false; // Keep updating state, but wait for Steam to start reports.
+    }
+
+    uint8_t report[sizeof(device->states.previous)];
+    if (length >= 56) {
+        uint64_t counter = SDL_GetPerformanceCounter();
+        uint64_t frequency = SDL_GetPerformanceFrequency();
+        uint64_t now = (counter / frequency) * UINT64_C(1000000)
+                       + (counter % frequency) * UINT64_C(1000000) / frequency;
+        if (now <= device->states.timestamp) {
+            now = device->states.timestamp + 1;
+        }
+        device->states.timestamp = now;
+    }
+    IHS_HIDReportSDLEncode(&device->states.current, report, length, (uint32_t) device->states.timestamp);
+    if (full) {
+        IHS_HIDDeviceReportAddFull(&device->base, report, length);
+    } else {
+        IHS_HIDDeviceReportAddDelta(&device->base, device->states.previous, report, length);
+    }
+    memcpy(device->states.previous, report, length);
+    return true;
+}
+
 static int DeviceStartInputReports(IHS_HIDDevice *device, size_t length) {
-    (void) length;
     IHS_HIDDeviceSDL *sdl = (IHS_HIDDeviceSDL *) device;
     IHS_HIDDeviceLock(device);
-    IHS_HIDDeviceReportAddFull(device, (const uint8_t *) &sdl->states.current, 48);
-    sdl->states.previous = sdl->states.current;
+    sdl->states.length = length >= sizeof(sdl->states.current) && length <= sizeof(sdl->states.previous)
+                         ? length : 0;
+    bool queued = IHS_HIDDeviceSDLQueueReport(sdl, true);
     IHS_HIDDeviceUnlock(device);
-    return 0;
+    IHS_HIDDeviceLog(device, queued ? IHS_LogLevelInfo : IHS_LogLevelWarn, "HID.SDL",
+                     "Steam requested %zu-byte input reports (%s)", length, queued ? "accepted" : "unsupported");
+    return queued ? 0 : -1;
 }
 
 static int DeviceRequestFullReport(IHS_HIDDevice *device) {
     IHS_HIDDeviceSDL *sdl = (IHS_HIDDeviceSDL *) device;
     IHS_HIDDeviceLock(device);
-    IHS_HIDDeviceReportAddFull(device, (const uint8_t *) &sdl->states.current, 48);
-    sdl->states.previous = sdl->states.current;
+    bool queued = IHS_HIDDeviceSDLQueueReport(sdl, true);
     IHS_HIDDeviceUnlock(device);
-    return 0;
+    return queued ? 0 : -1;
 }
 
 static int DeviceRequestDisconnect(IHS_HIDDevice *device, int method, const uint8_t *data, size_t dataLen) {

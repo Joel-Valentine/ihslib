@@ -97,8 +97,9 @@ void IHS_HIDReportHolderAddFull(IHS_HIDReportHolder *holder, const uint8_t *curr
 
 void IHS_HIDReportHolderAddDelta(IHS_HIDReportHolder *holder, const uint8_t *previous, const uint8_t *current,
                                  size_t len) {
+    assert(holder->reportLength >= len);
     Stash(holder, current, len);
-    uint8_t *data = IHS_BufferPointerForAppend(&holder->dataBuffer, holder->reportLength);
+    uint8_t *data = IHS_BufferPointerForAppend(&holder->dataBuffer, len + ((holder->reportLength + 7) >> 3));
     int deltaLen = ComputeDelta(previous, current, len, holder->reportLength, data);
     holder->dataBuffer.size += deltaLen;
     // Send the data and CRC

@@ -45,6 +45,9 @@ _Static_assert(sizeof(IHS_HIDStateSDL) == 48, "");
 
 bool IHS_HIDReportSDLInit(IHS_HIDStateSDL *report);
 
+/* Encode a Steam input report into a buffer of at least sizeof(IHS_HIDStateSDL). */
+void IHS_HIDReportSDLEncode(const IHS_HIDStateSDL *report, uint8_t *wire, size_t length, uint32_t timestamp);
+
 bool IHS_HIDReportSDLSetRequestedReportVersion(IHS_HIDStateSDL *report, uint8_t version);
 
 bool IHS_HIDReportSDLSetButton(IHS_HIDStateSDL *report, SDL_GameControllerButton button, bool pressed);

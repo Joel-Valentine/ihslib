@@ -56,6 +56,13 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP: {
             bool changed = HandleCButtonEvent(session->hidManager, &event->cbutton);
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+            if (event->cbutton.button == SDL_CONTROLLER_BUTTON_TOUCHPAD) {
+                IHS_SessionLog(session, IHS_LogLevelInfo, "HID", "Touchpad %s: %s",
+                               event->type == SDL_CONTROLLERBUTTONDOWN ? "pressed" : "released",
+                               changed ? "report queued" : "no report queued");
+            }
+#endif
             if (changed) {
                 IHS_SessionHIDSendReport(session);
             }
@@ -103,11 +110,7 @@ static bool HandleTouchEvent(IHS_HIDManager *manager, const SDL_ControllerTouchp
     IHS_HIDDeviceLock(managed->device);
     bool changed = IHS_HIDReportSDLSetTouch(&device->states.current, event->finger,
                                            event->type != SDL_CONTROLLERTOUCHPADUP, event->x, event->y);
-    if (changed) {
-        IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
-                                    (const uint8_t *) &device->states.current, sizeof(device->states.current));
-        device->states.previous = device->states.current;
-    }
+    changed = changed && IHS_HIDDeviceSDLQueueReport(device, false);
     IHS_HIDDeviceUnlock(managed->device);
     return changed;
 }
@@ -126,10 +129,7 @@ bool IHS_HIDResetSDLGameControllers(IHS_Session *session) {
         IHS_HIDDeviceSDL *device = (IHS_HIDDeviceSDL *) managed->device;
         IHS_HIDDeviceLock(managed->device);
         if (IHS_HIDReportSDLClear(&device->states.current)) {
-            changed = true;
-            IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
-                                        (const uint8_t *) &device->states.current, 48);
-            device->states.previous = device->states.current;
+            changed |= IHS_HIDDeviceSDLQueueReport(device, false);
         }
         IHS_HIDDeviceUnlock(managed->device);
     }
@@ -159,11 +159,7 @@ static bool HandleCButtonEvent(IHS_HIDManager *manager, const SDL_ControllerButt
     IHS_HIDDeviceLock(managed->device);
     bool changed = IHS_HIDReportSDLSetButton(&device->states.current, event->button,
                                              event->state == SDL_PRESSED);
-    if (changed) {
-        IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
-                                    (const uint8_t *) &device->states.current, 48);
-        device->states.previous = device->states.current;
-    }
+    changed = changed && IHS_HIDDeviceSDLQueueReport(device, false);
     IHS_HIDDeviceUnlock(managed->device);
     return changed;
 }
@@ -177,11 +173,7 @@ static bool HandleCAxisEvent(IHS_HIDManager *manager, const SDL_ControllerAxisEv
     assert(device != NULL);
     IHS_HIDDeviceLock(managed->device);
     bool changed = IHS_HIDReportSDLSetAxis(&device->states.current, event->axis, event->value);
-    if (changed) {
-        IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
-                                    (const uint8_t *) &device->states.current, 48);
-        device->states.previous = device->states.current;
-    }
+    changed = changed && IHS_HIDDeviceSDLQueueReport(device, false);
     IHS_HIDDeviceUnlock(managed->device);
     return changed;
 }
@@ -200,11 +192,7 @@ static bool HandleSensorEvent(IHS_HIDManager *manager, const SDL_ControllerSenso
     } else if (event->sensor == SDL_SENSOR_GYRO) {
         changed = IHS_HIDReportSDLSetGyro(&device->states.current, event->data);
     }
-    if (changed) {
-        IHS_HIDDeviceReportAddDelta(managed->device, (const uint8_t *) &device->states.previous,
-                                    (const uint8_t *) &device->states.current, 48);
-        device->states.previous = device->states.current;
-    }
+    changed = changed && IHS_HIDDeviceSDLQueueReport(device, false);
     IHS_HIDDeviceUnlock(managed->device);
     return changed;
 }

@@ -25,6 +25,8 @@
 
 #include "sdl_hid_report.h"
 
+#include <assert.h>
+
 #define clamp(x, a, b) (((x) < (a)) ? (a) : (((x) > (b)) ? (b) : (x)))
 
 static float RemapValClamped(float val, float A, float B, float C, float D);
@@ -32,6 +34,18 @@ static float RemapValClamped(float val, float A, float B, float C, float D);
 bool IHS_HIDReportSDLInit(IHS_HIDStateSDL *report) {
     memset(report, 0, sizeof(IHS_HIDStateSDL));
     return true;
+}
+
+void IHS_HIDReportSDLEncode(const IHS_HIDStateSDL *report, uint8_t *wire, size_t length, uint32_t timestamp) {
+    assert(length >= sizeof(*report));
+    memcpy(wire, report, sizeof(*report));
+    memset(wire + sizeof(*report), 0, length - sizeof(*report));
+    if (length >= 56) {
+        // The extended format carries a little-endian microsecond timestamp at byte 48.
+        for (size_t i = 0; i < 4; ++i) {
+            wire[48 + i] = (uint8_t) (timestamp >> (8 * i));
+        }
+    }
 }
 
 bool IHS_HIDReportSDLSetRequestedReportVersion(IHS_HIDStateSDL *report, uint8_t version) {

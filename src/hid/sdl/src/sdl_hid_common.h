@@ -52,13 +52,18 @@ typedef struct IHS_HIDDeviceSDL {
 #endif
     struct {
         IHS_HIDStateSDL current;
-        IHS_HIDStateSDL previous;
+        uint8_t previous[128];
+        size_t length;
+        uint64_t timestamp;
     } states;
 } IHS_HIDDeviceSDL;
 
 IHS_HIDDevice *IHS_HIDDeviceSDLCreate(IHS_HIDProvider *provider, SDL_GameController *controller, bool managed);
 
 bool IHS_HIDDeviceIsSDL(const IHS_HIDDevice *device);
+
+/* Caller holds the device lock. */
+bool IHS_HIDDeviceSDLQueueReport(IHS_HIDDeviceSDL *device, bool full);
 
 int IHS_HIDDeviceSDLWrite(IHS_HIDDevice *device, const uint8_t *data, size_t dataLen);
 
