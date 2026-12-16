@@ -56,15 +56,9 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP: {
             bool changed = HandleCButtonEvent(session->hidManager, &event->cbutton);
-            bool submitted = changed && IHS_SessionHIDSendReport(session);
-#if SDL_VERSION_ATLEAST(2, 0, 14)
-            if (event->cbutton.button == SDL_CONTROLLER_BUTTON_TOUCHPAD) {
-                IHS_SessionLog(session, IHS_LogLevelInfo, "HID", "Touchpad %s: %s",
-                               event->type == SDL_CONTROLLERBUTTONDOWN ? "pressed" : "released",
-                               submitted ? "report submitted" : (changed ? "no send reported" : "no report queued"));
+            if (changed) {
+                IHS_SessionHIDSendReport(session);
             }
-#endif
-            (void) submitted;
             return changed;
         }
         case SDL_CONTROLLERAXISMOTION: {
@@ -79,10 +73,8 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
         case SDL_CONTROLLERTOUCHPADMOTION:
         case SDL_CONTROLLERTOUCHPADUP: {
             bool changed = HandleTouchEvent(session->hidManager, &event->ctouchpad);
-            bool submitted = changed && IHS_SessionHIDSendReport(session);
-            if (event->type == SDL_CONTROLLERTOUCHPADDOWN) {
-                IHS_SessionLog(session, IHS_LogLevelInfo, "HID", "Touchpad contact %u: %s",
-                               (unsigned) event->ctouchpad.finger, submitted ? "report submitted" : "not submitted");
+            if (changed) {
+                IHS_SessionHIDSendReport(session);
             }
             return changed;
         }
@@ -177,11 +169,7 @@ static bool HandleCButtonEvent(IHS_HIDManager *manager, const SDL_ControllerButt
         }
         bool queued = IHS_HIDReportSDLSetButton(&device->states.current, event->button, event->state == SDL_PRESSED)
                       && IHS_HIDDeviceSDLQueueReport(device, true);
-        uint32_t flags = device->states.current.flags;
         IHS_HIDDeviceUnlock(managed->device);
-        IHS_SessionLog(manager->session, IHS_LogLevelInfo, "HID.SDL",
-                       "Touchpad click sample: SDL finger queries=%u, contact flags=0x%x",
-                       (unsigned) (valid[0] + valid[1]), (unsigned) (flags & 0x110));
         return queued;
     }
 #endif
