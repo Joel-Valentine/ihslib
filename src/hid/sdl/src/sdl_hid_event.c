@@ -56,16 +56,15 @@ bool IHS_HIDHandleSDLEvent(IHS_Session *session, const SDL_Event *event) {
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP: {
             bool changed = HandleCButtonEvent(session->hidManager, &event->cbutton);
+            bool submitted = changed && IHS_SessionHIDSendReport(session);
 #if SDL_VERSION_ATLEAST(2, 0, 14)
             if (event->cbutton.button == SDL_CONTROLLER_BUTTON_TOUCHPAD) {
                 IHS_SessionLog(session, IHS_LogLevelInfo, "HID", "Touchpad %s: %s",
                                event->type == SDL_CONTROLLERBUTTONDOWN ? "pressed" : "released",
-                               changed ? "report queued" : "no report queued");
+                               submitted ? "report submitted" : (changed ? "no send reported" : "no report queued"));
             }
 #endif
-            if (changed) {
-                IHS_SessionHIDSendReport(session);
-            }
+            (void) submitted;
             return changed;
         }
         case SDL_CONTROLLERAXISMOTION: {
@@ -156,6 +155,34 @@ static bool HandleCButtonEvent(IHS_HIDManager *manager, const SDL_ControllerButt
     }
     IHS_HIDDeviceSDL *device = (IHS_HIDDeviceSDL *) managed->device;
     assert(device != NULL);
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (event->button == SDL_CONTROLLER_BUTTON_TOUCHPAD) {
+        // SDL can dispatch the click before the motion/contact event from the
+        // same physical packet. Read its current finger state before sending
+        // the click so Steam gets the click and contact in one full report.
+        Uint8 active[2] = {0};
+        float x[2] = {0}, y[2] = {0};
+        bool valid[2];
+        for (int i = 0; i < 2; ++i) {
+            valid[i] = SDL_GameControllerGetTouchpadFinger(device->controller, 0, i, &active[i],
+                                                          &x[i], &y[i], NULL) == 0;
+        }
+        IHS_HIDDeviceLock(managed->device);
+        for (int i = 0; i < 2; ++i) {
+            if (valid[i]) {
+                IHS_HIDReportSDLSetTouch(&device->states.current, i, active[i] == SDL_PRESSED, x[i], y[i]);
+            }
+        }
+        bool queued = IHS_HIDReportSDLSetButton(&device->states.current, event->button, event->state == SDL_PRESSED)
+                      && IHS_HIDDeviceSDLQueueReport(device, true);
+        uint32_t flags = device->states.current.flags;
+        IHS_HIDDeviceUnlock(managed->device);
+        IHS_SessionLog(manager->session, IHS_LogLevelInfo, "HID.SDL",
+                       "Touchpad click sample: SDL finger queries=%u, contact flags=0x%x",
+                       (unsigned) (valid[0] + valid[1]), (unsigned) (flags & 0x110));
+        return queued;
+    }
+#endif
     IHS_HIDDeviceLock(managed->device);
     bool changed = IHS_HIDReportSDLSetButton(&device->states.current, event->button,
                                              event->state == SDL_PRESSED);
