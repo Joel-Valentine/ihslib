@@ -88,6 +88,9 @@ typedef struct IHS_FrameStatsAggregator {
     uint16_t lastDisplayedFrameId;
     uint32_t lastFrameTimestamp;    /* event 18 of the previous *completed* frame */
     bool fullReporting;             /* mirrors CStreamClient::sendFullFrameStats */
+    IHS_VideoReceiveStats video;    /* since the last IHS_FrameStatsTakeVideo */
+    uint32_t transitBase;           /* transit of the first frame, so values stay near 0 */
+    bool hasTransitBase;
 } IHS_FrameStatsAggregator;
 
 IHS_FrameStatsAggregator *IHS_FrameStatsAggregatorCreate(void);
@@ -139,5 +142,17 @@ void IHS_FrameStatsRecordReceived(IHS_FrameStatsAggregator *agg, uint16_t frameI
  * AFTER serializing the flush packet.
  */
 size_t IHS_FrameStatsAggregatorDrain(IHS_FrameStatsAggregator *agg, uint16_t *outLatestFrameId);
+
+/**
+ * Count one piece of video, and the pieces missing before it.
+ */
+void IHS_FrameStatsCountVideoData(IHS_FrameStatsAggregator *agg, uint32_t bytes, uint32_t lost);
+
+/**
+ * Count one complete frame. Both timestamps are in 1/65536-second units.
+ */
+void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t senderTimestamp, uint32_t recvTimestamp);
+
+void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats);
 
 void IHS_FrameStatsAccumulatorReset(IHS_FrameStatsAccumulator *accum);

@@ -247,3 +247,37 @@ size_t IHS_FrameStatsAggregatorDrain(IHS_FrameStatsAggregator *agg, uint16_t *ou
     IHS_MutexUnlock(agg->lock);
     return folded;
 }
+
+void IHS_FrameStatsCountVideoData(IHS_FrameStatsAggregator *agg, uint32_t bytes, uint32_t lost) {
+    IHS_MutexLock(agg->lock);
+    agg->video.received++;
+    agg->video.lost += lost;
+    agg->video.bytes += bytes;
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t senderTimestamp, uint32_t recvTimestamp) {
+    IHS_MutexLock(agg->lock);
+    uint32_t raw = recvTimestamp - senderTimestamp;
+    if (!agg->hasTransitBase) {
+        agg->transitBase = raw;
+        agg->hasTransitBase = true;
+    }
+    int32_t transit = (int32_t) (raw - agg->transitBase);
+    IHS_VideoReceiveStats *video = &agg->video;
+    if (video->frames == 0 || transit < video->minTransit) {
+        video->minTransit = transit;
+    }
+    if (video->frames == 0 || transit > video->maxTransit) {
+        video->maxTransit = transit;
+    }
+    video->frames++;
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats) {
+    IHS_MutexLock(agg->lock);
+    *stats = agg->video;
+    memset(&agg->video, 0, sizeof(agg->video));
+    IHS_MutexUnlock(agg->lock);
+}

@@ -146,6 +146,19 @@ int main(void) {
     assert(folded == 2);                  /* frames 5 and 6 */
     assert(latest == 6);
 
+    /* Incoming video counters: transit is relative to the first frame, and taking them starts over. */
+    IHS_VideoReceiveStats video;
+    IHS_FrameStatsCountVideoData(agg, 1000, 0);
+    IHS_FrameStatsCountVideoData(agg, 500, 3);
+    IHS_FrameStatsCountVideoFrame(agg, 0xFFFFFF00u, 5000);
+    IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(20), MS_TICKS(20) + 5256 - MS_TICKS(4));
+    IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(40), MS_TICKS(40) + 5256 + MS_TICKS(30));
+    IHS_FrameStatsTakeVideo(agg, &video);
+    assert(video.frames == 3 && video.received == 2 && video.lost == 3 && video.bytes == 1500);
+    assert(video.minTransit == -(int32_t) MS_TICKS(4) && video.maxTransit == (int32_t) MS_TICKS(30));
+    IHS_FrameStatsTakeVideo(agg, &video);
+    assert(video.frames == 0 && video.received == 0 && video.lost == 0 && video.bytes == 0);
+
     IHS_FrameStatsAggregatorDestroy(agg);
     return 0;
 }

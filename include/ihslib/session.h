@@ -198,6 +198,31 @@ void IHS_SessionReportVideoFrameComplete(IHS_Session *session, uint16_t frameId,
  */
 void IHS_SessionStatsSetFullReporting(IHS_Session *session, bool enabled);
 
+/**
+ * What happened to the incoming video since the previous IHS_SessionTakeVideoStats call.
+ */
+typedef struct IHS_VideoReceiveStats {
+    /** Complete frames handed to the application */
+    uint32_t frames;
+    /** Pieces of video that arrived, and pieces missing from the sequence */
+    uint32_t received, lost;
+    /** Bytes of video that arrived */
+    uint32_t bytes;
+    /**
+     * Shortest and longest time from the host's timestamp to the complete frame, in 1/65536 second.
+     * The clocks aren't synchronized, so only differences between these values have a meaning.
+     * Only valid if frames is not 0.
+     */
+    int32_t minTransit, maxTransit;
+} IHS_VideoReceiveStats;
+
+/**
+ * Get statistics of the incoming video, and start counting from 0 again.
+ *
+ * Safe to call from any thread.
+ */
+void IHS_SessionTakeVideoStats(IHS_Session *session, IHS_VideoReceiveStats *stats);
+
 void IHS_SessionSetLogFunction(IHS_Session *session, IHS_LogFunction *logFunction);
 
 const IHS_SessionInfo *IHS_SessionGetInfo(const IHS_Session *session);

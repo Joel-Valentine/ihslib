@@ -22,6 +22,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  *
  */
+#include <string.h>
+
 #include "session_pri.h"
 #include "frame_stats.h"
 #include "packet.h"
@@ -98,6 +100,14 @@ void IHS_SessionReportVideoFrameComplete(IHS_Session *session, uint16_t frameId,
                               (IHS_VideoFrameStage) 18 /* k_EStreamFrameEventComplete */,
                               IHS_SessionPacketTimestamp());
     IHS_FrameStatsRecordComplete(session->frameStats, frameId, result);
+}
+
+void IHS_SessionTakeVideoStats(IHS_Session *session, IHS_VideoReceiveStats *stats) {
+    if (session->frameStats == NULL) {
+        memset(stats, 0, sizeof(*stats));
+        return;
+    }
+    IHS_FrameStatsTakeVideo(session->frameStats, stats);
 }
 
 void IHS_SessionStatsSetFullReporting(IHS_Session *session, bool enabled) {

@@ -52,6 +52,7 @@ typedef struct IHS_SessionChannelVideo {
         uint16_t frameCounter;
         uint64_t waitingKeyFrame;
         uint64_t lastStatsTime;
+        bool sequenceKnown;
         bool frameStarted;
         bool frameFinished;
     } states;
@@ -222,6 +223,14 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
 
     IHS_MutexLock(videoCh->stateMutex);
 
+    if (channel->session->frameStats != NULL) {
+        uint16_t missing = vhead.sequence - videoCh->states.expectedSequence;
+        // A huge jump is the host starting a new sequence, or an old piece. Neither is a loss.
+        bool counts = videoCh->states.sequenceKnown && missing < 1024;
+        IHS_FrameStatsCountVideoData(channel->session->frameStats, (uint32_t) body->size, counts ? missing : 0);
+        videoCh->states.sequenceKnown = true;
+    }
+
     if (vhead.flags & VideoFrameFlagKeyFrame) {
         DiscardPending(videoCh);
         videoCh->states.waitingKeyFrame = 0;
@@ -276,6 +285,10 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
     }
 
     if (AssembleFrame(channel)) {
+        if (channel->session->frameStats != NULL) {
+            IHS_FrameStatsCountVideoFrame(channel->session->frameStats, header->timestamp,
+                                          IHS_SessionPacketTimestamp());
+        }
         IHS_StreamVideoSubmitResult result = SubmitFrame(channel, &videoCh->frame.buffer, videoCh->frame.flags);
         IHS_BufferClear(&videoCh->frame.buffer, false);
         videoCh->frame.flags = 0;
