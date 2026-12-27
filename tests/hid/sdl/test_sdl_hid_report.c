@@ -30,7 +30,18 @@ int main() {
     IHS_HIDReportSDLInit(&report);
     IHS_HIDReportSDLSetRequestedReportVersion(&report, 1);
 
-    assert(!IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_PADDLE1, true));
+    // Paddles and the touchpad click are above bit 15, and are part of the native Steam report.
+    assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_PADDLE1, true));
+    assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_TOUCHPAD, true));
+    assert(report.buttons == ((UINT32_C(1) << SDL_CONTROLLER_BUTTON_PADDLE1) |
+                              (UINT32_C(1) << SDL_CONTROLLER_BUTTON_TOUCHPAD)));
+    assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_PADDLE1, false));
+    assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_TOUCHPAD, false));
+    assert(report.buttons == 0);
+    // The report has room for 26 buttons.
+    assert(!IHS_HIDReportSDLSetButton(&report, (SDL_GameControllerButton) 26, true));
+    assert(!IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_INVALID, true));
+
     assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_A, true));
     assert(IHS_HIDReportSDLSetButton(&report, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true));
 
