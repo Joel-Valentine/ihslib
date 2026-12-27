@@ -56,6 +56,10 @@ IHS_UDPSocket *IHS_UDPSocketOpen(bool broadcast) {
         uint32_t opt = 1;
         setsockopt(s->fd, SOL_SOCKET, SO_BROADCAST, (char *) &opt, sizeof(opt));
     }
+    // Video arrives in bursts, and packets that don't fit are lost. The default can be as small as 208 KB. The system
+    // lowers this to what it allows, and keeps the default if it fails.
+    int receiveBuffer = 512 * 1024;
+    setsockopt(s->fd, SOL_SOCKET, SO_RCVBUF, (char *) &receiveBuffer, sizeof(receiveBuffer));
     return s;
 }
 
