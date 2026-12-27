@@ -48,6 +48,11 @@ typedef struct IHS_SessionConfig {
      * 0 asks for the default 59.94.
      */
     uint32_t maxFramerate;
+    /**
+     * Highest bitrate the host should stream at (CStreamingClientConfig.maximum_bitrate_kbps);
+     * -1 lets the host adjust it automatically, and 0 is unlimited.
+     */
+    int32_t maxBitrateKbps;
 } IHS_SessionConfig;
 
 typedef struct IHS_StreamSessionCallbacks {

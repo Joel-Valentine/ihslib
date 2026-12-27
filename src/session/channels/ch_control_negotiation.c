@@ -79,6 +79,7 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
             .enableAudio = true,
             .enableHevc = false,
             .maxFramerate = 0,
+            .maxBitrateKbps = 30000,
     };
 
     IHS_Session *session = channel->session;
@@ -163,8 +164,7 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
         PROTOBUF_C_SET_VALUE(clientConfig, maximum_framerate_denominator, 100);
     }
     PROTOBUF_C_SET_VALUE(clientConfig, quality, k_EStreamQualityBalanced);
-    // No limit of our own, so the bandwidth setting on the host decides.
-    PROTOBUF_C_SET_VALUE(clientConfig, maximum_bitrate_kbps, -1);
+    PROTOBUF_C_SET_VALUE(clientConfig, maximum_bitrate_kbps, ihsConf.maxBitrateKbps);
     if (ihsConf.enableHevc) {
         PROTOBUF_C_SET_VALUE(clientConfig, enable_video_hevc, true);
     }
