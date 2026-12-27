@@ -150,14 +150,23 @@ int main(void) {
     IHS_VideoReceiveStats video;
     IHS_FrameStatsCountVideoData(agg, 1000, 0);
     IHS_FrameStatsCountVideoData(agg, 500, 3);
-    IHS_FrameStatsCountVideoFrame(agg, 0xFFFFFF00u, 5000);
-    IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(20), MS_TICKS(20) + 5256 - MS_TICKS(4));
-    IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(40), MS_TICKS(40) + 5256 + MS_TICKS(30));
+    IHS_FrameStatsCountVideoFrame(agg, 65535, 0xFFFFFF00u, 5000);
+    IHS_FrameStatsCountVideoFrame(agg, 0, MS_TICKS(20), MS_TICKS(20) + 5256 - MS_TICKS(4));
+    IHS_FrameStatsCountVideoFrame(agg, 1, MS_TICKS(40), MS_TICKS(40) + 5256 + MS_TICKS(30));
     IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
     assert(video.frames == 3 && video.received == 2 && video.lost == 3 && video.bytes == 1500);
+    assert(video.maxSourceGap == MS_TICKS(20) + 256);
     assert(video.minTransit == -(int32_t) MS_TICKS(4) && video.maxTransit == (int32_t) MS_TICKS(30));
     IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
     assert(video.frames == 0 && video.received == 0 && video.lost == 0 && video.bytes == 0);
+
+    /* A gap across a missing frame isn't the host's. */
+    IHS_FrameStatsCountVideoFrame(agg, 3, MS_TICKS(90), MS_TICKS(90));
+    IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
+    assert(video.frames == 1 && video.maxSourceGap == 0);
+    IHS_FrameStatsCountVideoFrame(agg, 4, MS_TICKS(123), MS_TICKS(123));
+    IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
+    assert(video.maxSourceGap == MS_TICKS(123) - MS_TICKS(90));
 
     /* The best ping and input delay count. Repeated and unknown marks don't. */
     uint16_t first = IHS_FrameStatsMarkInput(agg, MS_TICKS(1000));

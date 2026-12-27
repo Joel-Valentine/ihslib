@@ -257,13 +257,22 @@ void IHS_FrameStatsCountVideoData(IHS_FrameStatsAggregator *agg, uint32_t bytes,
     IHS_MutexUnlock(agg->lock);
 }
 
-void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t senderTimestamp, uint32_t recvTimestamp) {
+void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint16_t frameId, uint32_t senderTimestamp,
+                                   uint32_t recvTimestamp) {
     IHS_MutexLock(agg->lock);
     uint32_t raw = recvTimestamp - senderTimestamp;
     if (!agg->hasTransitBase) {
         agg->transitBase = raw;
         agg->hasTransitBase = true;
+    } else if (frameId == (uint16_t) (agg->lastFrameId + 1)) {
+        uint32_t gap = senderTimestamp - agg->lastSenderTimestamp;
+        /* Not negative: the host may restart its clock */
+        if (gap < UINT32_C(0x80000000) && gap > agg->video.maxSourceGap) {
+            agg->video.maxSourceGap = gap;
+        }
     }
+    agg->lastFrameId = frameId;
+    agg->lastSenderTimestamp = senderTimestamp;
     int32_t transit = (int32_t) (raw - agg->transitBase);
     IHS_VideoReceiveStats *video = &agg->video;
     if (video->frames == 0 || transit < video->minTransit) {

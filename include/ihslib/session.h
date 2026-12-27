@@ -214,6 +214,11 @@ typedef struct IHS_VideoReceiveStats {
      * Only valid if frames is not 0.
      */
     int32_t minTransit, maxTransit;
+    /**
+     * Longest time between the host's timestamps of two successive frames, in 1/65536 second. 0 if there were none.
+     * Frames that follow a missing one don't count. A still picture has long gaps too.
+     */
+    uint32_t maxSourceGap;
     /** Times the video broke, and a keyframe was requested to continue */
     uint32_t recoveries;
     /** Shortest time the host took to acknowledge a message, in 1/65536 second. Only valid if pings is not 0. */

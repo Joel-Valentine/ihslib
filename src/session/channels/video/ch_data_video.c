@@ -287,7 +287,7 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
 
     if (AssembleFrame(channel)) {
         if (channel->session->frameStats != NULL) {
-            IHS_FrameStatsCountVideoFrame(channel->session->frameStats, header->timestamp,
+            IHS_FrameStatsCountVideoFrame(channel->session->frameStats, header->id, header->timestamp,
                                           IHS_SessionPacketTimestamp());
             IHS_FrameStatsCountFrameInput(channel->session->frameStats, header->inputMark,
                                           IHS_SessionPacketTimestamp());

@@ -93,6 +93,8 @@ typedef struct IHS_FrameStatsAggregator {
     IHS_VideoReceiveStats video;    /* since the last IHS_FrameStatsTakeVideo */
     uint32_t transitBase;           /* transit of the first frame, so values stay near 0 */
     bool hasTransitBase;
+    uint16_t lastFrameId;           /* of the last complete frame, valid if hasTransitBase */
+    uint32_t lastSenderTimestamp;
     IHS_VideoSourceInfo source;
     /* Mouse movements waiting for their frame. Only recorded while someone takes the statistics. */
     struct {
@@ -162,7 +164,8 @@ void IHS_FrameStatsCountVideoData(IHS_FrameStatsAggregator *agg, uint32_t bytes,
 /**
  * Count one complete frame. Both timestamps are in 1/65536-second units.
  */
-void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t senderTimestamp, uint32_t recvTimestamp);
+void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint16_t frameId, uint32_t senderTimestamp,
+                                   uint32_t recvTimestamp);
 
 void IHS_FrameStatsCountRecovery(IHS_FrameStatsAggregator *agg);
 
