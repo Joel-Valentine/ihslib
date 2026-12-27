@@ -44,5 +44,9 @@ void IHS_RetransmissionDeinit(IHS_SessionRetransmission *retransmission);
 
 bool IHS_RetransmissionQueue(IHS_SessionRetransmission *retransmission, IHS_SessionPacket *packet);
 
+/**
+ * @param sentTimestamp If not NULL, receives the time the packet was first sent
+ * @return false if the packet isn't waiting
+ */
 bool IHS_RetransmissionCancel(IHS_SessionRetransmission *retransmission, IHS_SessionChannelId channelId,
-                              uint16_t packetId, uint16_t fragmentId);
+                              uint16_t packetId, uint16_t fragmentId, uint32_t *sentTimestamp);

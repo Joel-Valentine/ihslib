@@ -27,6 +27,7 @@
 
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -275,8 +276,79 @@ void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t sende
     IHS_MutexUnlock(agg->lock);
 }
 
-void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats) {
+void IHS_FrameStatsCountRecovery(IHS_FrameStatsAggregator *agg) {
     IHS_MutexLock(agg->lock);
+    agg->video.recoveries++;
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsCountPing(IHS_FrameStatsAggregator *agg, uint32_t sentTimestamp, uint32_t ackTimestamp) {
+    IHS_MutexLock(agg->lock);
+    uint32_t ping = ackTimestamp - sentTimestamp;
+    if (agg->video.pings == 0 || ping < agg->video.minPing) {
+        agg->video.minPing = ping;
+    }
+    agg->video.pings++;
+    IHS_MutexUnlock(agg->lock);
+}
+
+uint16_t IHS_FrameStatsMarkInput(IHS_FrameStatsAggregator *agg, uint32_t now) {
+    uint16_t mark = 0;
+    IHS_MutexLock(agg->lock);
+    // Nobody took the statistics for 2 seconds, so stop marking.
+    if (agg->measuring && now - agg->lastTaken > 2 * 65536) {
+        agg->measuring = false;
+    }
+    if (agg->measuring) {
+        mark = ++agg->lastInputMark;
+        if (mark == 0) {
+            mark = ++agg->lastInputMark;
+        }
+        agg->inputMarks[mark % IHS_FRAME_STATS_INPUT_MARKS].mark = mark;
+        agg->inputMarks[mark % IHS_FRAME_STATS_INPUT_MARKS].timestamp = now;
+    }
+    IHS_MutexUnlock(agg->lock);
+    return mark;
+}
+
+void IHS_FrameStatsCountFrameInput(IHS_FrameStatsAggregator *agg, uint16_t mark, uint32_t recvTimestamp) {
+    IHS_MutexLock(agg->lock);
+    // Later frames repeat the mark until there is new input.
+    if (mark != 0 && mark != agg->lastFrameInputMark) {
+        agg->lastFrameInputMark = mark;
+        if (agg->inputMarks[mark % IHS_FRAME_STATS_INPUT_MARKS].mark == mark) {
+            uint32_t delay = recvTimestamp - agg->inputMarks[mark % IHS_FRAME_STATS_INPUT_MARKS].timestamp;
+            if (agg->video.inputs == 0 || delay < agg->video.minInputDelay) {
+                agg->video.minInputDelay = delay;
+            }
+            agg->video.inputs++;
+        }
+    }
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsSetTargetBitrate(IHS_FrameStatsAggregator *agg, int kbps) {
+    IHS_MutexLock(agg->lock);
+    agg->source.targetBitrateKbps = kbps;
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsSetEncoder(IHS_FrameStatsAggregator *agg, const char *encoder) {
+    IHS_MutexLock(agg->lock);
+    snprintf(agg->source.encoder, sizeof(agg->source.encoder), "%s", encoder != NULL ? encoder : "");
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsGetSource(IHS_FrameStatsAggregator *agg, IHS_VideoSourceInfo *info) {
+    IHS_MutexLock(agg->lock);
+    *info = agg->source;
+    IHS_MutexUnlock(agg->lock);
+}
+
+void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats, uint32_t now) {
+    IHS_MutexLock(agg->lock);
+    agg->measuring = true;
+    agg->lastTaken = now;
     *stats = agg->video;
     memset(&agg->video, 0, sizeof(agg->video));
     IHS_MutexUnlock(agg->lock);

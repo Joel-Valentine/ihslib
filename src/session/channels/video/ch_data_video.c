@@ -223,6 +223,7 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
 
     IHS_MutexLock(videoCh->stateMutex);
 
+    const bool wasWaiting = videoCh->states.waitingKeyFrame > 0;
     if (channel->session->frameStats != NULL) {
         uint16_t missing = vhead.sequence - videoCh->states.expectedSequence;
         // A huge jump is the host starting a new sequence, or an old piece. Neither is a loss.
@@ -288,6 +289,8 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
         if (channel->session->frameStats != NULL) {
             IHS_FrameStatsCountVideoFrame(channel->session->frameStats, header->timestamp,
                                           IHS_SessionPacketTimestamp());
+            IHS_FrameStatsCountFrameInput(channel->session->frameStats, header->inputMark,
+                                          IHS_SessionPacketTimestamp());
         }
         IHS_StreamVideoSubmitResult result = SubmitFrame(channel, &videoCh->frame.buffer, videoCh->frame.flags);
         IHS_BufferClear(&videoCh->frame.buffer, false);
@@ -302,6 +305,9 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
     }
     CheckPartialOverflow(channel);
     unlock:
+    if (!wasWaiting && videoCh->states.waitingKeyFrame > 0 && channel->session->frameStats != NULL) {
+        IHS_FrameStatsCountRecovery(channel->session->frameStats);
+    }
     IHS_MutexUnlock(videoCh->stateMutex);
 }
 

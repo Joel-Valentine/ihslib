@@ -153,11 +153,40 @@ int main(void) {
     IHS_FrameStatsCountVideoFrame(agg, 0xFFFFFF00u, 5000);
     IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(20), MS_TICKS(20) + 5256 - MS_TICKS(4));
     IHS_FrameStatsCountVideoFrame(agg, MS_TICKS(40), MS_TICKS(40) + 5256 + MS_TICKS(30));
-    IHS_FrameStatsTakeVideo(agg, &video);
+    IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
     assert(video.frames == 3 && video.received == 2 && video.lost == 3 && video.bytes == 1500);
     assert(video.minTransit == -(int32_t) MS_TICKS(4) && video.maxTransit == (int32_t) MS_TICKS(30));
-    IHS_FrameStatsTakeVideo(agg, &video);
+    IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1000));
     assert(video.frames == 0 && video.received == 0 && video.lost == 0 && video.bytes == 0);
+
+    /* The best ping and input delay count. Repeated and unknown marks don't. */
+    uint16_t first = IHS_FrameStatsMarkInput(agg, MS_TICKS(1000));
+    uint16_t second = IHS_FrameStatsMarkInput(agg, MS_TICKS(1010));
+    assert(first != 0 && second != 0 && first != second);
+    IHS_FrameStatsCountFrameInput(agg, 0, MS_TICKS(1020));
+    IHS_FrameStatsCountFrameInput(agg, first, MS_TICKS(1050));
+    IHS_FrameStatsCountFrameInput(agg, first, MS_TICKS(1066));
+    IHS_FrameStatsCountFrameInput(agg, second, MS_TICKS(1050));
+    IHS_FrameStatsCountFrameInput(agg, 40000, MS_TICKS(1051));
+    IHS_FrameStatsCountPing(agg, 0xFFFFFFF0u, 100);
+    IHS_FrameStatsCountPing(agg, MS_TICKS(5), MS_TICKS(9));
+    IHS_FrameStatsCountRecovery(agg);
+    IHS_FrameStatsTakeVideo(agg, &video, MS_TICKS(1100));
+    assert(video.inputs == 2 && video.minInputDelay == MS_TICKS(1050) - MS_TICKS(1010));
+    assert(video.pings == 2 && video.minPing == 116 && video.recoveries == 1);
+    /* No marks once nobody takes the statistics. */
+    assert(IHS_FrameStatsMarkInput(agg, MS_TICKS(4000)) == 0);
+
+    /* Details of the source stay until the host changes them. */
+    IHS_VideoSourceInfo source;
+    IHS_FrameStatsSetTargetBitrate(agg, 30000);
+    IHS_FrameStatsSetEncoder(agg, "NVENC H264");
+    IHS_FrameStatsGetSource(agg, &source);
+    IHS_FrameStatsGetSource(agg, &source);
+    assert(source.targetBitrateKbps == 30000 && strcmp(source.encoder, "NVENC H264") == 0);
+    IHS_FrameStatsSetEncoder(agg, NULL);
+    IHS_FrameStatsGetSource(agg, &source);
+    assert(source.encoder[0] == 0);
 
     IHS_FrameStatsAggregatorDestroy(agg);
     return 0;

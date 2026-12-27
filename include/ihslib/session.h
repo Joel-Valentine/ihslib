@@ -214,7 +214,31 @@ typedef struct IHS_VideoReceiveStats {
      * Only valid if frames is not 0.
      */
     int32_t minTransit, maxTransit;
+    /** Times the video broke, and a keyframe was requested to continue */
+    uint32_t recoveries;
+    /** Shortest time the host took to acknowledge a message, in 1/65536 second. Only valid if pings is not 0. */
+    uint32_t pings, minPing;
+    /**
+     * Shortest time from sending a mouse movement to receiving the first frame made after it, in 1/65536 second.
+     * Only valid if inputs is not 0. Controller input can't be measured, as its messages have no input mark.
+     */
+    uint32_t inputs, minInputDelay;
 } IHS_VideoReceiveStats;
+
+/**
+ * What the host said about how it makes the video.
+ */
+typedef struct IHS_VideoSourceInfo {
+    /** 0 if unknown */
+    int targetBitrateKbps;
+    /** Capture and encoding method, for example "NVENC H264". Empty if unknown. */
+    char encoder[128];
+} IHS_VideoSourceInfo;
+
+/**
+ * Safe to call from any thread.
+ */
+void IHS_SessionGetVideoSource(IHS_Session *session, IHS_VideoSourceInfo *info);
 
 /**
  * Get statistics of the incoming video, and start counting from 0 again.

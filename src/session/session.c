@@ -182,7 +182,7 @@ bool IHS_SessionSendControlMessage(IHS_Session *session, EStreamControlMessage t
 
 bool IHS_SessionCancelRetransmission(IHS_Session *session, IHS_SessionChannelId channelId, uint16_t packetId,
                                      uint16_t fragmentId) {
-    return IHS_RetransmissionCancel(&session->retransmission, channelId, packetId, fragmentId);
+    return IHS_RetransmissionCancel(&session->retransmission, channelId, packetId, fragmentId, NULL);
 }
 
 void IHS_SessionHIDAddProvider(IHS_Session *session, IHS_HIDProvider *provider) {
@@ -209,7 +209,12 @@ static void SessionRecvCallback(IHS_Base *base, const IHS_SocketAddress *address
     IHS_SessionPacketType packetType = packet.header.type;
     if (packetType == IHS_SessionPacketTypeACK || packetType == IHS_SessionPacketTypeNACK) {
         // Stop retransmission task
-        IHS_SessionCancelRetransmission(session, channelId, packet.header.packetId, packet.header.fragmentId);
+        uint32_t sentTimestamp;
+        if (IHS_RetransmissionCancel(&session->retransmission, channelId, packet.header.packetId,
+                                     packet.header.fragmentId, &sentTimestamp) &&
+            packetType == IHS_SessionPacketTypeACK && session->frameStats != NULL) {
+            IHS_FrameStatsCountPing(session->frameStats, sentTimestamp, IHS_SessionPacketTimestamp());
+        }
     }
     IHS_SessionChannel *channel = IHS_SessionChannelFor(session, channelId);
     if (channel != NULL) {

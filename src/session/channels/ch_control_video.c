@@ -23,6 +23,7 @@
  *
  */
 
+#include "session/frame_stats.h"
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -64,6 +65,9 @@ void IHS_SessionChannelControlOnVideo(IHS_SessionChannel *channel, EStreamContro
                 break;
             }
             IHS_SessionLog(session, IHS_LogLevelDebug, "Video", "VideoEncoderInfo(%s)", message->info);
+            if (session->frameStats != NULL) {
+                IHS_FrameStatsSetEncoder(session->frameStats, message->info);
+            }
             cvideo_encoder_info_msg__free_unpacked(message, NULL);
             break;
         }
@@ -122,7 +126,11 @@ void IHS_SessionChannelControlOnVideo(IHS_SessionChannel *channel, EStreamContro
                 IHS_SessionLog(session, IHS_LogLevelWarn, "Video", "Malformed CSetTargetBitrateMsg");
                 break;
             }
+            // Despite the name used in the log, hosts send kbps here.
             IHS_SessionLog(session, IHS_LogLevelDebug, "Video", "SetTargetBitrate(bps=%d)", message->bitrate);
+            if (session->frameStats != NULL) {
+                IHS_FrameStatsSetTargetBitrate(session->frameStats, message->bitrate);
+            }
             const IHS_StreamVideoCallbacks *callbacks = session->callbacks.video;
             if (callbacks && callbacks->setTargetBitrate) {
                 callbacks->setTargetBitrate(session, message->bitrate, session->callbackContexts.video);

@@ -88,7 +88,7 @@ bool IHS_RetransmissionQueue(IHS_SessionRetransmission *retransmission, IHS_Sess
 }
 
 bool IHS_RetransmissionCancel(IHS_SessionRetransmission *retransmission, IHS_SessionChannelId channelId,
-                              uint16_t packetId, uint16_t fragmentId) {
+                              uint16_t packetId, uint16_t fragmentId, uint32_t *sentTimestamp) {
     RetransmissionQuery query = {
             .channelId = channelId,
             .packetId = packetId,
@@ -99,7 +99,11 @@ bool IHS_RetransmissionCancel(IHS_SessionRetransmission *retransmission, IHS_Ses
     IHS_MutexUnlock(retransmission->lock);
     if (match == NULL) {
         return false;
-    } else if (match->task != NULL) {
+    }
+    if (sentTimestamp != NULL) {
+        *sentTimestamp = match->packet.header.sendTimestamp;
+    }
+    if (match->task != NULL) {
         IHS_SessionLog(retransmission->session, IHS_LogLevelVerbose, "Retransmission",
                        "Cancelling Packet(channelId=%u, packetId=%u, fragmentId=%u), retransmitCount=%u",
                        channelId, packetId, fragmentId, match->packet.header.retransmitCount);

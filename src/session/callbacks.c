@@ -107,7 +107,15 @@ void IHS_SessionTakeVideoStats(IHS_Session *session, IHS_VideoReceiveStats *stat
         memset(stats, 0, sizeof(*stats));
         return;
     }
-    IHS_FrameStatsTakeVideo(session->frameStats, stats);
+    IHS_FrameStatsTakeVideo(session->frameStats, stats, IHS_SessionPacketTimestamp());
+}
+
+void IHS_SessionGetVideoSource(IHS_Session *session, IHS_VideoSourceInfo *info) {
+    if (session->frameStats == NULL) {
+        memset(info, 0, sizeof(*info));
+        return;
+    }
+    IHS_FrameStatsGetSource(session->frameStats, info);
 }
 
 void IHS_SessionStatsSetFullReporting(IHS_Session *session, bool enabled) {

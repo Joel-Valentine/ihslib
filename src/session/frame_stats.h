@@ -80,6 +80,8 @@ typedef struct IHS_FrameStatsAccumulator {
  */
 #define IHS_FRAME_STATS_RING_SIZE 128
 
+#define IHS_FRAME_STATS_INPUT_MARKS 64
+
 typedef struct IHS_FrameStatsAggregator {
     IHS_Mutex *lock;
     IHS_FrameStatsSlot ring[IHS_FRAME_STATS_RING_SIZE];
@@ -91,6 +93,15 @@ typedef struct IHS_FrameStatsAggregator {
     IHS_VideoReceiveStats video;    /* since the last IHS_FrameStatsTakeVideo */
     uint32_t transitBase;           /* transit of the first frame, so values stay near 0 */
     bool hasTransitBase;
+    IHS_VideoSourceInfo source;
+    /* Mouse movements waiting for their frame. Only recorded while someone takes the statistics. */
+    struct {
+        uint16_t mark;
+        uint32_t timestamp;
+    } inputMarks[IHS_FRAME_STATS_INPUT_MARKS];
+    uint16_t lastInputMark, lastFrameInputMark;
+    bool measuring;
+    uint32_t lastTaken;
 } IHS_FrameStatsAggregator;
 
 IHS_FrameStatsAggregator *IHS_FrameStatsAggregatorCreate(void);
@@ -153,6 +164,24 @@ void IHS_FrameStatsCountVideoData(IHS_FrameStatsAggregator *agg, uint32_t bytes,
  */
 void IHS_FrameStatsCountVideoFrame(IHS_FrameStatsAggregator *agg, uint32_t senderTimestamp, uint32_t recvTimestamp);
 
-void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats);
+void IHS_FrameStatsCountRecovery(IHS_FrameStatsAggregator *agg);
+
+void IHS_FrameStatsCountPing(IHS_FrameStatsAggregator *agg, uint32_t sentTimestamp, uint32_t ackTimestamp);
+
+/**
+ * Get a mark for an input message. The host puts the mark of the latest input on each frame.
+ * @return 0 if nobody is measuring, and the message needs no mark
+ */
+uint16_t IHS_FrameStatsMarkInput(IHS_FrameStatsAggregator *agg, uint32_t now);
+
+void IHS_FrameStatsCountFrameInput(IHS_FrameStatsAggregator *agg, uint16_t mark, uint32_t recvTimestamp);
+
+void IHS_FrameStatsSetTargetBitrate(IHS_FrameStatsAggregator *agg, int kbps);
+
+void IHS_FrameStatsSetEncoder(IHS_FrameStatsAggregator *agg, const char *encoder);
+
+void IHS_FrameStatsGetSource(IHS_FrameStatsAggregator *agg, IHS_VideoSourceInfo *info);
+
+void IHS_FrameStatsTakeVideo(IHS_FrameStatsAggregator *agg, IHS_VideoReceiveStats *stats, uint32_t now);
 
 void IHS_FrameStatsAccumulatorReset(IHS_FrameStatsAccumulator *accum);

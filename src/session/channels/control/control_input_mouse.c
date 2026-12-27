@@ -23,15 +23,26 @@
  *
  */
 
+#include "session/frame_stats.h"
 #include "session/channels/ch_control.h"
 #include "session/session_pri.h"
 #include "protobuf/pb_utils.h"
+
+/** Lets the statistics recognize the first frame made after this movement. */
+static void MarkMotion(IHS_Session *session, CInputMouseMotionMsg *message) {
+    if (session->frameStats == NULL) return;
+    uint16_t mark = IHS_FrameStatsMarkInput(session->frameStats, IHS_SessionPacketTimestamp());
+    if (mark != 0) {
+        PROTOBUF_C_SET_VALUE(*message, input_mark, mark);
+    }
+}
 
 bool IHS_SessionSendMousePosition(IHS_Session *session, float x, float y) {
     if (!IHS_SessionInputEnabled(session)) return false;
     CInputMouseMotionMsg message = CINPUT_MOUSE_MOTION_MSG__INIT;
     PROTOBUF_C_SET_VALUE(message, x_normalized, x);
     PROTOBUF_C_SET_VALUE(message, y_normalized, y);
+    MarkMotion(session, &message);
     return IHS_SessionSendControlMessage(session, k_EStreamControlInputMouseMotion,
                                          (const ProtobufCMessage *) &message);
 }
@@ -41,6 +52,7 @@ bool IHS_SessionSendMouseMovement(IHS_Session *session, int dx, int dy) {
     CInputMouseMotionMsg message = CINPUT_MOUSE_MOTION_MSG__INIT;
     PROTOBUF_C_SET_VALUE(message, dx, dx);
     PROTOBUF_C_SET_VALUE(message, dy, dy);
+    MarkMotion(session, &message);
     return IHS_SessionSendControlMessage(session, k_EStreamControlInputMouseMotion,
                                          (const ProtobufCMessage *) &message);
 }
