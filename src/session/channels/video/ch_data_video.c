@@ -25,10 +25,12 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "session/channels/ch_data.h"
 #include "ch_data_video.h"
 #include "partial_frames.h"
+#include "display_sync.h"
 
 #include "ihs_timer.h"
 
@@ -61,6 +63,17 @@ typedef struct IHS_SessionChannelVideo {
         IHS_Buffer buffer;
         IHS_StreamVideoFrameFlag flags;
     } frame;
+    /** Only exists while following the display. mutex guards everything below it */
+    struct {
+        IHS_Thread *watcher;
+        IHS_Mutex *mutex;
+        bool stop;
+        IHS_DisplaySync sync;
+        uint16_t lastFrameId;
+        /** For the log */
+        double reported, held, longest;
+        unsigned frames;
+    } display;
     IHS_TimerTask *statsTimer;
     IHS_Mutex *stateMutex;
 } IHS_SessionChannelVideo;
@@ -75,6 +88,16 @@ static bool DataStart(IHS_SessionChannel *channel);
 static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrameHeader *header, IHS_Buffer *body);
 
 static void DataStop(IHS_SessionChannel *channel);
+
+/**
+ * Wait until it's time to hand over a complete frame. Must be called without stateMutex held.
+ */
+static void WaitForDisplay(IHS_SessionChannel *channel, uint16_t frameId, double arrival);
+
+/** Thread that notices when the display takes a frame */
+static void WatchDisplay(void *context);
+
+static void StopWatchingDisplay(IHS_SessionChannelVideo *videoCh);
 
 static size_t VideoFrameHeaderParse(IHS_VideoFrameHeader *header, const uint8_t *data);
 
@@ -285,11 +308,21 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
     AddPartialFrame(videoCh, header->id, header->timestamp, &vhead, body);
 
     if (AssembleFrame(channel)) {
+        const double arrival = IHS_SessionChannelDataArrival((IHS_SessionChannelData *) channel, header->id);
         if (channel->session->frameStats != NULL) {
+            // This thread may have been holding the previous frame meanwhile, which isn't the network's fault
+            const double waited = IHS_SessionChannelDataNow() - arrival;
             IHS_FrameStatsCountVideoFrame(channel->session->frameStats, header->id, header->timestamp,
-                                          IHS_SessionPacketTimestamp());
+                                          IHS_SessionPacketTimestamp() - (uint32_t) (waited * 65.536));
             IHS_FrameStatsCountFrameInput(channel->session->frameStats, header->inputMark,
                                           IHS_SessionPacketTimestamp());
+        }
+        if (channel->session->syncToDisplay && channel->session->callbacks.video &&
+            channel->session->callbacks.video->waiting) {
+            // Only this thread changes the assembled frame, so don't make the statistics wait too
+            IHS_MutexUnlock(videoCh->stateMutex);
+            WaitForDisplay(channel, header->id, arrival);
+            IHS_MutexLock(videoCh->stateMutex);
         }
         IHS_StreamVideoSubmitResult result = SubmitFrame(channel, &videoCh->frame.buffer, videoCh->frame.flags);
         IHS_BufferClear(&videoCh->frame.buffer, false);
@@ -313,9 +346,89 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
     IHS_MutexUnlock(videoCh->stateMutex);
 }
 
+static void WatchDisplay(void *context) {
+    IHS_SessionChannelVideo *videoCh = context;
+    IHS_Session *session = ((IHS_SessionChannel *) videoCh)->session;
+    int before = -1;
+    double beforeTime = 0;
+    for (;;) {
+        const int waiting = session->callbacks.video->waiting(session, session->callbackContexts.video);
+        const double now = IHS_SessionChannelDataNow();
+        IHS_MutexLock(videoCh->display.mutex);
+        const bool stop = videoCh->display.stop;
+        // If this thread didn't run for a while, it's unknown when exactly that happened
+        if (waiting >= 0 && waiting < before && now - beforeTime < 2.5) {
+            IHS_DisplaySyncRefresh(&videoCh->display.sync, (beforeTime + now) / 2);
+        }
+        IHS_MutexUnlock(videoCh->display.mutex);
+        if (stop) break;
+        before = waiting;
+        beforeTime = now;
+        // Don't waste time on a display that can't tell
+        usleep(waiting < 0 ? 20000 : 1000);
+    }
+}
+
+static void StopWatchingDisplay(IHS_SessionChannelVideo *videoCh) {
+    if (videoCh->display.watcher == NULL) return;
+    IHS_MutexLock(videoCh->display.mutex);
+    videoCh->display.stop = true;
+    IHS_MutexUnlock(videoCh->display.mutex);
+    IHS_ThreadJoin(videoCh->display.watcher);
+    IHS_MutexDestroy(videoCh->display.mutex);
+    videoCh->display.watcher = NULL;
+}
+
+static void WaitForDisplay(IHS_SessionChannel *channel, uint16_t frameId, double arrival) {
+    IHS_SessionChannelVideo *videoCh = (IHS_SessionChannelVideo *) channel;
+    IHS_Session *session = channel->session;
+    if (videoCh->display.watcher == NULL) {
+        // The first frame. Nothing is displayed yet, so there's nothing to follow.
+        videoCh->display.mutex = IHS_MutexCreate();
+        videoCh->display.lastFrameId = frameId;
+        videoCh->display.reported = arrival;
+        videoCh->display.watcher = IHS_ThreadCreate(WatchDisplay, "IHSDisplay", videoCh);
+        return;
+    }
+    IHS_DisplaySync *sync = &videoCh->display.sync;
+    IHS_MutexLock(videoCh->display.mutex);
+    const double now = IHS_SessionChannelDataNow();
+    const uint16_t frames = frameId - videoCh->display.lastFrameId;
+    videoCh->display.lastFrameId = frameId;
+    const bool ready = IHS_DisplaySyncReady(sync, now);
+    double wait = 0;
+    if (ready) {
+        wait = IHS_DisplaySyncNext(sync, frames, arrival, now);
+        const double held = now + wait - arrival;
+        videoCh->display.held += held;
+        videoCh->display.longest = fmax(videoCh->display.longest, held);
+        videoCh->display.frames++;
+    } else {
+        sync->started = false;
+    }
+    if (now - videoCh->display.reported >= 10000) {
+        IHS_SessionLog(session, IHS_LogLevelDebug, "Video",
+                       "Display sync: ready=%d moves=%d frames=%u late=%u skipped=%u held avg %d max %d us", ready,
+                       sync->moves, videoCh->display.frames, sync->late, sync->skipped,
+                       videoCh->display.frames ? (int) (videoCh->display.held * 1000 / videoCh->display.frames) : 0,
+                       (int) (videoCh->display.longest * 1000));
+        sync->late = sync->skipped = videoCh->display.frames = 0;
+        videoCh->display.held = videoCh->display.longest = 0;
+        videoCh->display.reported = now;
+    }
+    IHS_MutexUnlock(videoCh->display.mutex);
+    if (!ready) return;
+    if (wait > 0) usleep((useconds_t) (wait * 1000));
+    const int waiting = session->callbacks.video->waiting(session, session->callbackContexts.video);
+    IHS_MutexLock(videoCh->display.mutex);
+    IHS_DisplaySyncCheck(sync, waiting);
+    IHS_MutexUnlock(videoCh->display.mutex);
+}
+
 static void DataStop(IHS_SessionChannel *channel) {
     IHS_Session *session = channel->session;
     IHS_SessionChannelVideo *videoCh = (IHS_SessionChannelVideo *) channel;
+    StopWatchingDisplay(videoCh);
     if (videoCh->statsTimer != NULL) {
         IHS_TimerTaskStop(videoCh->statsTimer);
         videoCh->statsTimer = NULL;

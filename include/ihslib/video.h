@@ -116,4 +116,11 @@ typedef struct IHS_StreamVideoCallbacks {
      * post-override rate. `value == 0` means override cleared. May be NULL.
      */
     void (*setBitrateOverride)(IHS_Session *session, int32_t value, void *context);
+
+    /**
+     * Optional, only used if IHS_SessionConfig.syncToDisplay is set. Called about once per millisecond, also from
+     * another thread than the other callbacks. Never called before the first submit, or after stop.
+     * @return Number of submitted frames that still wait to be displayed, or negative if unknown
+     */
+    int (*waiting)(IHS_Session *session, void *context);
 } IHS_StreamVideoCallbacks;

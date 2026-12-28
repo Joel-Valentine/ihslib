@@ -86,6 +86,7 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
     if (session->callbacks.session && session->callbacks.session->configuring) {
         session->callbacks.session->configuring(session, &ihsConf, session->callbackContexts.session);
     }
+    session->syncToDisplay = ihsConf.syncToDisplay;
 
     EStreamAudioCodec audioCodec = k_EStreamAudioCodecNone;
     EStreamVideoCodec videoCodec = k_EStreamVideoCodecNone;
@@ -128,8 +129,8 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
     CStreamVideoMode availableVideoMode = CSTREAM_VIDEO_MODE__INIT;
     availableVideoMode.width = 1920;
     availableVideoMode.height = 1080;
-    PROTOBUF_C_SET_VALUE(availableVideoMode, refresh_rate_numerator, 5994);
-    PROTOBUF_C_SET_VALUE(availableVideoMode, refresh_rate_denominator, 100);
+    PROTOBUF_C_SET_VALUE(availableVideoMode, refresh_rate_numerator, ihsConf.maxFramerate > 0 ? ihsConf.maxFramerate : 5994);
+    PROTOBUF_C_SET_VALUE(availableVideoMode, refresh_rate_denominator, ihsConf.maxFramerate > 0 ? 1 : 100);
 
     CStreamVideoMode *availableVideoModes[] = {&availableVideoMode};
     config.n_available_video_modes = 1;

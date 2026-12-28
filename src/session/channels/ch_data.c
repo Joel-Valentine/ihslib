@@ -24,6 +24,7 @@
  */
 
 #include <stdio.h>
+#include <time.h>
 
 #include "ch_data.h"
 #include "endianness.h"
@@ -76,7 +77,13 @@ void IHS_SessionChannelDataReceived(IHS_SessionChannel *channel, IHS_SessionPack
     assert(dataCh->window != NULL);
     IHS_SessionPacketType type = packet->header.type;
     assert(type == IHS_SessionPacketTypeUnreliable || type == IHS_SessionPacketTypeUnreliableFrag);
+    const double now = IHS_SessionChannelDataNow();
     IHS_MutexLock(dataCh->windowLock);
+    // The other packets of a frame don't have its ID. If they come out of order, the time is only a little off.
+    if (type == IHS_SessionPacketTypeUnreliable && packet->body.size >= 3) {
+        IHS_ReadUInt16LE(IHS_BufferPointerAt(&packet->body, 1), &dataCh->arrivals.frameId);
+    }
+    dataCh->arrivals.times[dataCh->arrivals.frameId % 64] = now;
     if (!IHS_SessionPacketsWindowAdd(dataCh->window, packet)) {
         IHS_SessionLog(channel->session, IHS_LogLevelWarn, "Data", "%s channel items overflow! Available: %u",
                        DataChannelName(channel->type), IHS_SessionPacketsWindowAvailable(dataCh->window));
@@ -105,6 +112,21 @@ void IHS_SessionChannelDataLost(IHS_SessionChannel *channel) {
 
 void IHS_SessionChannelDataStopped(IHS_SessionChannel *channel) {
     DataThreadInterrupt((IHS_SessionChannelData *) channel);
+}
+
+double IHS_SessionChannelDataNow(void) {
+    struct timespec tp;
+    clock_gettime(CLOCK_MONOTONIC, &tp);
+    return (double) tp.tv_sec * 1000 + (double) tp.tv_nsec / 1000000;
+}
+
+double IHS_SessionChannelDataArrival(IHS_SessionChannelData *channel, uint16_t frameId) {
+    IHS_MutexLock(channel->windowLock);
+    const double arrival = channel->arrivals.times[frameId % 64];
+    IHS_MutexUnlock(channel->windowLock);
+    const double now = IHS_SessionChannelDataNow();
+    // Nothing waits this long, so it's from an older frame
+    return arrival > now || now - arrival > 500 ? now : arrival;
 }
 
 size_t IHS_SessionChannelDataFrameHeaderParse(IHS_SessionDataFrameHeader *header, const IHS_Buffer *data) {

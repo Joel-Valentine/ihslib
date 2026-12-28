@@ -49,6 +49,12 @@ typedef struct IHS_SessionChannelData {
     bool interrupted;
 
     uint32_t lastPacketTimestamp;
+
+    /** When the latest packet of each recent frame was received. Guarded by windowLock */
+    struct {
+        uint16_t frameId;
+        double times[64];
+    } arrivals;
 } IHS_SessionChannelData;
 
 typedef struct IHS_SessionChannelDataClass {
@@ -83,5 +89,13 @@ void IHS_SessionChannelDataReceived(IHS_SessionChannel *channel, IHS_SessionPack
 void IHS_SessionChannelDataLost(IHS_SessionChannel *channel);
 
 void IHS_SessionChannelDataStopped(IHS_SessionChannel *channel);
+
+/** Monotonic time in milliseconds */
+double IHS_SessionChannelDataNow(void);
+
+/**
+ * When a frame was received completely, as IHS_SessionChannelDataNow. The current time if that isn't known anymore.
+ */
+double IHS_SessionChannelDataArrival(IHS_SessionChannelData *channel, uint16_t frameId);
 
 size_t IHS_SessionChannelDataFrameHeaderParse(IHS_SessionDataFrameHeader *header, const IHS_Buffer *data);

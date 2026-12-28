@@ -25,6 +25,8 @@
  */
 
 #include <assert.h>
+#include <math.h>
+#include <unistd.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +35,7 @@
 #include "session/channels/ch_data.h"
 #include "session/channels/video/ch_data_video.h"
 #include "crypto.h"
+#include "ihs_thread.h"
 #include "endianness.h"
 #include "ihs_queue.h"
 #include "protobuf/pb_utils.h"
@@ -404,6 +407,65 @@ static void test_frame_size_limit(void) {
     free(piece);
 }
 
+/* A display that shows a frame at every 60th of a second, for the test below */
+static IHS_Mutex *displayMutex = NULL;
+static double displayDue[256];
+static unsigned displaySubmitted = 0, displayAsked = 0;
+
+static IHS_StreamVideoSubmitResult OnDisplaySubmit(IHS_Session *s, IHS_Buffer *data, IHS_StreamVideoFrameFlag flags,
+                                                   void *context) {
+    (void) s;
+    (void) data;
+    (void) flags;
+    (void) context;
+    IHS_MutexLock(displayMutex);
+    assert(displaySubmitted < 256);
+    displayDue[displaySubmitted++] = ceil((IHS_SessionChannelDataNow() + 10) * 60 / 1000) * 1000 / 60;
+    IHS_MutexUnlock(displayMutex);
+    return IHS_StreamVideoSubmitOK;
+}
+
+static int OnDisplayWaiting(IHS_Session *s, void *context) {
+    (void) s;
+    (void) context;
+    int waiting = 0;
+    IHS_MutexLock(displayMutex);
+    displayAsked++;
+    const double now = IHS_SessionChannelDataNow();
+    for (unsigned i = displaySubmitted; i > 0 && displayDue[i - 1] > now; i--) waiting++;
+    IHS_MutexUnlock(displayMutex);
+    return waiting;
+}
+
+static const IHS_StreamVideoCallbacks displayCallbacks = {
+        .submit = OnDisplaySubmit,
+        .waiting = OnDisplayWaiting,
+};
+
+/** With syncToDisplay, every frame still comes out, and nothing asks the display anymore once the channel is gone */
+static void test_sync_to_display(void) {
+    displayMutex = IHS_MutexCreate();
+    IHS_SessionSetVideoCallbacks(session, &displayCallbacks, NULL);
+    session->syncToDisplay = true;
+    const uint8_t payload[] = {0x01};
+    const double started = IHS_SessionChannelDataNow();
+    for (int i = 0; i < 200; i++) {
+        Feed((uint16_t) (i + 1), i * 1092, (uint16_t) i,
+             (i == 0 ? VideoFrameFlagKeyFrame : 0) | VideoFrameFlagSubFrameAdvance | VideoFrameFlagFrameFinish, 0, 3,
+             payload, sizeof(payload));
+        usleep(8000);
+    }
+    assert(displaySubmitted == 200);
+    // The display's rhythm is known after 60 refreshes. From then on, frames are handed over one per refresh.
+    assert(IHS_SessionChannelDataNow() - started > 1800);
+    TearDown();
+    const unsigned asked = displayAsked;
+    assert(asked > 200);
+    usleep(50000);
+    assert(displayAsked == asked);
+    IHS_MutexDestroy(displayMutex);
+}
+
 int main(void) {
     SetUp();
     test_single_frame();
@@ -416,6 +478,9 @@ int main(void) {
     test_undecryptable_frame_requests_keyframe();
     test_frame_size_limit();
     TearDown();
+
+    SetUp();
+    test_sync_to_display();
     printf("video delivery tests OK\n");
     return 0;
 }

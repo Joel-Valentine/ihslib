@@ -53,6 +53,12 @@ typedef struct IHS_SessionConfig {
      * -1 lets the host adjust it automatically, and 0 is unlimited.
      */
     int32_t maxBitrateKbps;
+    /**
+     * Hand video frames over in step with the display's refreshes, for smoother motion at the price of some delay.
+     * Needs IHS_StreamVideoCallbacks.waiting, and has no effect if that doesn't show a steady rhythm. Works best if
+     * maxFramerate is the display's refresh rate.
+     */
+    bool syncToDisplay;
 } IHS_SessionConfig;
 
 typedef struct IHS_StreamSessionCallbacks {

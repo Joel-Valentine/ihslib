@@ -90,6 +90,8 @@ struct IHS_Session {
     IHS_SessionRetransmission retransmission;
     IHS_HIDManager *hidManager;
     struct IHS_FrameStatsAggregator *frameStats;
+    /** Set while negotiating, before the video channel starts */
+    bool syncToDisplay;
     struct {
         const IHS_StreamSessionCallbacks *session;
         const IHS_StreamAudioCallbacks *audio;
