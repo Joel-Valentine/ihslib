@@ -82,6 +82,12 @@ void IHS_HIDReportHolderAddFull(IHS_HIDReportHolder *holder, const uint8_t *curr
     assert(holder->reportLength >= len);
     Stash(holder, current, len);
     uint8_t *data = IHS_BufferPointerForAppend(&holder->dataBuffer, len);
+    if (data == NULL) {
+        // Dropped: forget it, or dedup would suppress the same state next time and a button could stay stuck
+        holder->pendingCurrentLen = 0;
+        holder->lastSentLen = 0;
+        return;
+    }
     memcpy(data, current, len);
     holder->dataBuffer.size += len;
     CHIDDeviceInputReport *item = IHS_ArrayListAppend(&holder->reportItems, NULL);
@@ -100,6 +106,11 @@ void IHS_HIDReportHolderAddDelta(IHS_HIDReportHolder *holder, const uint8_t *pre
     assert(holder->reportLength >= len);
     Stash(holder, current, len);
     uint8_t *data = IHS_BufferPointerForAppend(&holder->dataBuffer, len + ((holder->reportLength + 7) >> 3));
+    if (data == NULL) {
+        // The host chooses reportLength; send the whole state instead
+        IHS_HIDReportHolderAddFull(holder, current, len);
+        return;
+    }
     int deltaLen = ComputeDelta(previous, current, len, holder->reportLength, data);
     holder->dataBuffer.size += deltaLen;
     // Send the data and CRC
